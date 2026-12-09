@@ -16,16 +16,22 @@ export class PoliciesGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const handlers =
-      this.reflector.get<PolicyHandler[]>(
-        CHECK_POLICIES_KEY,
-        context.getHandler(),
-      ) || [];
+    const handlers = this.reflector.getAllAndOverride<PolicyHandler[]>(
+      CHECK_POLICIES_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (!handlers || handlers.length === 0) {
+      throw new ForbiddenException(
+        'No access policy is defined for this route',
+      );
+    }
+
     const { user } = context.switchToHttp().getRequest();
     const ability = await this.abilityFactory.createForUser(user.userId);
 
-    const allowed = handlers.every((handler) => handler(ability));
-    if (!allowed) throw new ForbiddenException('Insufficient permissions');
+    if (!handlers.every((handler) => handler(ability))) {
+      throw new ForbiddenException('Insufficient permissions');
+    }
     return true;
   }
 }

@@ -6,9 +6,11 @@ import {
 } from '@nestjs/common';
 import { CreateRequestDto } from '@repo/shared';
 import { PrismaService } from '../../database/prisma.service';
-import { ALLOWED_TRANSITIONS } from './request-workflow';
+import { ALLOWED_TRANSITIONS, TRANSITION_RULES } from './request-workflow';
 import { Prisma, RequestStatus } from '@prisma/client';
 import { findRequestOrThrow } from './request.helper';
+import { CaslAbilityFactory } from 'src/casl/casl-ability.factory';
+import type { ListRequestsQueryDto as ListRequestsQuery } from '@repo/shared';
 
 const dubaiYear = () =>
   Number(
@@ -17,10 +19,81 @@ const dubaiYear = () =>
       year: 'numeric',
     }).format(new Date()),
   );
+const LIST_SELECT = {
+  id: true,
+  requestNo: true,
+  status: true,
+  typeOfRequest: true,
+  channel: true,
+  departmentId: true,
+  subDepartmentId: true,
+  assignedStaffId: true,
+  createdAt: true,
+  updatedAt: true,
+  customer: { select: { id: true, name: true, phone: true } },
+} satisfies Prisma.RequestSelect;
+
 @Injectable()
 export class RequestsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly abilityFactory: CaslAbilityFactory,
+  ) {}
+  async list(organizationId: string, userId: string, query: ListRequestsQuery) {
+    const scope = await this.abilityFactory.getScope(userId, 'request.view');
+    if (!scope.all && scope.departmentIds.length === 0) {
+      return { items: [], nextCursor: null };
+    }
 
+    // Every filter is ANDed, so a department filter can never widen what the user may see
+    const filters: Prisma.RequestWhereInput[] = [{ organizationId }];
+    if (!scope.all) filters.push({ departmentId: { in: scope.departmentIds } });
+    if (query.status) filters.push({ status: query.status });
+    if (query.departmentId) filters.push({ departmentId: query.departmentId });
+
+    const rows = await this.prisma.request.findMany({
+      where: { AND: filters },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      select: LIST_SELECT,
+    });
+
+    const hasMore = rows.length > query.limit;
+    const items = hasMore ? rows.slice(0, query.limit) : rows;
+    return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+  }
+
+  async getById(organizationId: string, userId: string, requestId: string) {
+    const request = await this.prisma.request.findFirst({
+      where: { id: requestId, organizationId },
+      include: {
+        customer: {
+          select: { id: true, name: true, nameAr: true, phone: true },
+        },
+        department: { select: { id: true, name: true, nameAr: true } },
+        events: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            fromStatus: true,
+            toStatus: true,
+            note: true,
+            createdAt: true,
+            actor: { select: { id: true, username: true } },
+          },
+        },
+      },
+    });
+    // Not found and not allowed look the same, so nobody learns what exists
+    if (
+      !request ||
+      !(await this.abilityFactory.can(userId, 'view', 'Request', request))
+    ) {
+      throw new NotFoundException('Request not found');
+    }
+    return request;
+  }
   // Reusable: the one place a status change actually happens
   private async applyTransition(
     tx: Prisma.TransactionClient,
@@ -68,6 +141,9 @@ export class RequestsService {
     createdById: string,
     data: CreateRequestDto,
   ) {
+    await this.abilityFactory.assertCan(createdById, 'create', 'Request', {
+      departmentId: data.departmentId,
+    });
     return this.prisma.$transaction(async (tx) => {
       // Confirm submitted records belong to this organization.
       const customer = await tx.customer.findFirst({
@@ -156,10 +232,45 @@ export class RequestsService {
     toStatus: RequestStatus,
     note?: string,
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      const request = await findRequestOrThrow(organizationId, requestId, tx);
-      return this.applyTransition(tx, request, actorId, toStatus, note);
-    });
+    const request = await findRequestOrThrow(
+      organizationId,
+      requestId,
+      this.prisma,
+    );
+
+    const rule = TRANSITION_RULES[toStatus];
+    if (!rule.action) {
+      throw new BadRequestException(
+        rule.blockedMessage ?? 'This status change is not allowed',
+      );
+    }
+
+    await this.abilityFactory.assertCan(
+      actorId,
+      rule.action,
+      'Request',
+      request,
+    );
+
+    // Staff submit their own work; a head may also submit on their behalf
+    if (rule.assigneeOnly && request.assignedStaffId !== actorId) {
+      await this.abilityFactory.assertCan(
+        actorId,
+        'review',
+        'Request',
+        request,
+      );
+    }
+    if (rule.noteRequired && !note?.trim()) {
+      throw new BadRequestException(
+        'A written reason is required for this change',
+      );
+    }
+
+    // The status condition inside applyTransition still protects against two people at once
+    return this.prisma.$transaction((tx) =>
+      this.applyTransition(tx, request, actorId, toStatus, note),
+    );
   }
   async assignStaff(
     organizationId: string,
@@ -169,6 +280,12 @@ export class RequestsService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const request = await findRequestOrThrow(organizationId, requestId, tx);
+      await this.abilityFactory.assertCan(
+        actorId,
+        'assign',
+        'Request',
+        request,
+      );
       if (request.status === 'IN_PROGRESS') {
         throw new BadRequestException(
           'This request is already assigned. Use the reassign action to change the staff member.',
@@ -209,6 +326,12 @@ export class RequestsService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const request = await findRequestOrThrow(organizationId, requestId, tx);
+      await this.abilityFactory.assertCan(
+        actorId,
+        'assign',
+        'Request',
+        request,
+      );
 
       if (request.status !== 'IN_PROGRESS') {
         throw new BadRequestException(

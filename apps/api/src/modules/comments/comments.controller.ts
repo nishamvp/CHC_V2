@@ -34,6 +34,7 @@ export class CommentsController {
   findByRequest(@Param('requestId') requestId: string, @Req() req) {
     return this.commentsService.findByRequest(
       req.user.organizationId,
+      req.user.userId,
       requestId,
     );
   }

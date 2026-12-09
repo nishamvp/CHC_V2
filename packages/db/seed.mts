@@ -51,24 +51,22 @@ async function main() {
         where: { code },
         update: {}, // no updates to permission itself
         create: { code },
-      })
-    )
+      }),
+    ),
   );
   console.log("9. Permissions ready:", permissions.length);
 
   console.log("10. Upserting Superadmin role...");
   const superadminRole = await prisma.role.upsert({
     where: {
-      organizationId_name: {
-        organizationId: org.id,
-        name: "Superadmin",
-      },
+      organizationId_name: { organizationId: org.id, name: "Superadmin" },
     },
-    update: { description: "Full system access" },
+    update: { description: "Full system access", isSystem: true },
     create: {
       organizationId: org.id,
       name: "Superadmin",
       description: "Full system access",
+      isSystem: true,
     },
   });
   console.log("11. Role ready:", superadminRole.id);
@@ -89,8 +87,8 @@ async function main() {
           roleId: superadminRole.id,
           permissionId: p.id,
         },
-      })
-    )
+      }),
+    ),
   );
 
   console.log("13. Assigning Superadmin role to admin user...");

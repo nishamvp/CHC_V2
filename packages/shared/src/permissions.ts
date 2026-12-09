@@ -6,6 +6,10 @@ export const APP_PERMISSIONS = {
   REQUEST_CREATE: "request.create",
   REQUEST_REOPEN: "request.reopen",
   REQUEST_ASSIGN: "request.assign",
+  REQUEST_VIEW: "request.view",
+  REQUEST_REPLY: "request.reply",
+  REQUEST_REVIEW: "request.review",
+  REQUEST_CLOSE: "request.close",
 } as const;
 
 export type AppPermission =

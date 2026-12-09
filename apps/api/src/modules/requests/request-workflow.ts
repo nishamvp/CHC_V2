@@ -49,3 +49,27 @@ export const ALLOWED_TRANSITIONS: Readonly<
   REJECTED: [],
   CLOSED: [],
 };
+export type TransitionRule = {
+  action?: 'create' | 'reply' | 'review' | 'close' | 'reopen';
+  assigneeOnly?: boolean;
+  noteRequired?: boolean;
+  blockedMessage?: string;
+};
+
+// Rules are keyed by the status being moved TO
+export const TRANSITION_RULES: Readonly<Record<RequestStatus, TransitionRule>> =
+  {
+    NEW: { blockedMessage: 'A request cannot be moved back to NEW' },
+    PENDING_ASSIGNMENT: { action: 'create' }, // CHC sends it to the department
+    IN_PROGRESS: {
+      blockedMessage: 'Use the assign action to put a request in progress',
+    },
+    HOS_HANDLING: { action: 'review' }, // the head takes it personally
+    PENDING_HOS_REVIEW: { action: 'reply', assigneeOnly: true }, // staff submit their work
+    REJECTED_BY_HOS: { action: 'review', noteRequired: true },
+    REPLIED_TO_CHC: { action: 'review' },
+    COMPLETED: { action: 'close' },
+    REOPENED: { action: 'reopen', noteRequired: true },
+    REJECTED: { action: 'close', noteRequired: true },
+    CLOSED: { action: 'close', noteRequired: true },
+  };

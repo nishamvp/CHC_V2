@@ -37,6 +37,13 @@ export const transitionSchema = z.object({
 export const assignStaffSchema = z.object({
   staffId: z.string().uuid(),
 });
+export const listRequestsQuerySchema = z.object({
+  status: requestStatusSchema.optional(),
+  departmentId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().uuid().optional(),
+});
 export type CreateRequestDto = z.infer<typeof createRequestSchema>;
 export type TransitionDto = z.infer<typeof transitionSchema>;
 export type AssignStaffDto = z.infer<typeof assignStaffSchema>;
+export type ListRequestsQueryDto = z.infer<typeof listRequestsQuerySchema>;

@@ -1,36 +1,34 @@
 import {
-  BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
   Param,
   Post,
   Req,
   UseGuards,
+  Get,
+  Query,
 } from '@nestjs/common';
 import { createZodDto } from 'nestjs-zod';
 import {
   createRequestSchema,
   transitionSchema,
   assignStaffSchema,
+  listRequestsQuerySchema,
 } from '@repo/shared';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PoliciesGuard } from '../../casl/policies.guard';
 import { CheckPolicies } from '../../casl/check-policies.decorator';
-import { CaslAbilityFactory } from '../../casl/casl-ability.factory';
 import { RequestsService } from './requests.service';
 import { ApiBearerAuth } from '@nestjs/swagger';
 
 class CreateRequestDto extends createZodDto(createRequestSchema) {}
 class TransitionDto extends createZodDto(transitionSchema) {}
 class AssignStaffDto extends createZodDto(assignStaffSchema) {}
+class ListRequestsQueryDto extends createZodDto(listRequestsQuerySchema) {}
 @ApiBearerAuth()
 @Controller('requests')
 export class RequestsController {
-  constructor(
-    private readonly requestsService: RequestsService,
-    private readonly abilityFactory: CaslAbilityFactory,
-  ) {}
+  constructor(private readonly requestsService: RequestsService) {}
 
   @UseGuards(JwtAuthGuard, PoliciesGuard)
   @CheckPolicies((ability) => ability.can('create', 'Request'))
@@ -50,17 +48,6 @@ export class RequestsController {
     @Body() body: TransitionDto,
     @Req() req,
   ) {
-    if (body.toStatus === 'REOPENED') {
-      const ability = await this.abilityFactory.createForUser(req.user.userId);
-      if (!ability.can('reopen', 'Request')) {
-        throw new ForbiddenException('Missing permission: request.reopen');
-      }
-      if (!body.note) {
-        throw new BadRequestException(
-          'A reason is required to reopen a request',
-        );
-      }
-    }
     return this.requestsService.transition(
       req.user.organizationId,
       id,
@@ -97,6 +84,27 @@ export class RequestsController {
       id,
       body.staffId,
       req.user.userId,
+    );
+  }
+  @UseGuards(JwtAuthGuard, PoliciesGuard)
+  @CheckPolicies((ability) => ability.can('view', 'Request'))
+  @Get()
+  list(@Query() query: ListRequestsQueryDto, @Req() req) {
+    return this.requestsService.list(
+      req.user.organizationId,
+      req.user.userId,
+      query,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, PoliciesGuard)
+  @CheckPolicies((ability) => ability.can('view', 'Request'))
+  @Get(':id')
+  getById(@Param('id') id: string, @Req() req) {
+    return this.requestsService.getById(
+      req.user.organizationId,
+      req.user.userId,
+      id,
     );
   }
 }
