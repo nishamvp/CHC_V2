@@ -47,7 +47,7 @@ jobs:
 
       - name: Use the npm version the repo pins
         run: npm install -g npm@11.6.2
-
+        working-directory: ${{ runner.temp }}
       - run: npm ci
 
       - name: Generate Prisma client
