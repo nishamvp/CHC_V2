@@ -33,6 +33,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const user = await this.authService.validateUser(
+      dto.orgSlug,
       dto.username,
       dto.password,
     );
