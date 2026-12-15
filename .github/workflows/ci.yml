@@ -44,7 +44,9 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm
+
+      - name: Use the npm version the repo pins
+        run: npm install -g npm@11.6.2
 
       - run: npm ci
 
