@@ -25,8 +25,10 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async validateUser(username: string, password: string) {
-    const user = await this.prisma.user.findUnique({ where: { username } });
+  async validateUser(orgSlug: string, username: string, password: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { username, organization: { slug: orgSlug } },
+    });
 
     if (!user || !user.isActive) {
       await bcrypt.compare(password, DUMMY_HASH);

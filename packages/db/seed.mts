@@ -5,40 +5,36 @@ import * as bcrypt from "bcrypt";
 import { APP_PERMISSIONS } from "@repo/shared";
 
 console.log("1. Script started");
-console.log("DATABASE_URL:", process.env.DATABASE_URL);
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log("2. Upserting default organization...");
-  // Organization name isn't unique, so we find first, or create.
-  let org = await prisma.organization.findFirst({
-    where: { name: "Al Bataeh Municipality" },
+  const org = await prisma.organization.upsert({
+    where: { slug: "al-bataeh" },
+    update: {},
+    create: { slug: "al-bataeh", name: "Al Bataeh Municipality" },
   });
-  if (!org) {
-    org = await prisma.organization.create({
-      data: { name: "Al Bataeh Municipality" },
-    });
-  }
   console.log("3. Organization ready:", org.id);
 
-  console.log("4. Hashing password...");
-  const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD || "password123";
-  const hash = await bcrypt.hash(adminPassword, 10);
-  console.log("5. Password hashed");
+  const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD;
+  if (!adminPassword) {
+    throw new Error("DEFAULT_ADMIN_PASSWORD is not set");
+  }
 
   console.log("6. Upserting user...");
   const user = await prisma.user.upsert({
-    where: { username: "admin" },
-    update: {
-      passwordHash: hash, // update password in case it changed in env
+    where: {
+      organizationId_username: { organizationId: org.id, username: "admin" },
     },
+    update: {}, // an existing admin is never touched
     create: {
       organizationId: org.id,
       username: "admin",
       email: "admin@chc.local",
-      passwordHash: hash,
+      passwordHash: await bcrypt.hash(adminPassword, 12),
+      mustChangePassword: true,
     },
   });
   console.log("7. User ready:", user.id);
