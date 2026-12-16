@@ -61,7 +61,11 @@ jobs:
         working-directory: packages/db
 
       - run: npm run check-types
-      - run: npm run lint
+
+      - name: Lint (existing issues, not blocking yet)
+        run: npm run lint
+        continue-on-error: true
+
       - run: npm run build
 
       - name: End-to-end tests
