@@ -4,11 +4,15 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { ZodValidationPipe } from 'nestjs-zod';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../../src/app.module';
+import { StorageProvider } from '../../src/modules/storage/storage.provider';
+import { FakeStorageProvider } from './fake-storage';
 
 export async function createApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   })
+    .overrideProvider(StorageProvider)
+    .useValue(new FakeStorageProvider())
     .overrideGuard(ThrottlerGuard)
     .useValue({ canActivate: () => true }) // rate limiting is tested separately
     .compile();

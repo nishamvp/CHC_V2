@@ -7,4 +7,5 @@ export * from "./dto/comment.schema";
 export * from "./dto/user.schema";
 export * from "./dto/password.schema";
 export * from "./dto/role.schema";
+export * from "./dto/attachment.schema";
 export * from "./attachments";

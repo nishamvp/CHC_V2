@@ -49,6 +49,7 @@ export async function createTenant(prisma: PrismaService, slug: string) {
 export async function cleanupTenants(prisma: PrismaService, slugs: string[]) {
   const inOrg = { organization: { slug: { in: slugs } } };
   await prisma.requestEvent.deleteMany({ where: { request: inOrg } });
+  await prisma.attachment.deleteMany({ where: inOrg });
   await prisma.comment.deleteMany({ where: inOrg });
   await prisma.request.deleteMany({ where: inOrg });
   await prisma.customer.deleteMany({ where: inOrg });
