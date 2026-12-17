@@ -1,5 +1,9 @@
 import { isAllowedAttachmentType } from '@repo/shared';
-import { buildStorageKey, sanitizeFilename } from './attachment-utils';
+import {
+  buildStorageKey,
+  matchesSignature,
+  sanitizeFilename,
+} from './attachment-utils';
 
 describe('attachment utils', () => {
   it('builds unique org and request scoped keys', () => {
@@ -21,5 +25,19 @@ describe('attachment utils', () => {
     expect(isAllowedAttachmentType('application/pdf', 'a.exe')).toBe(false);
     expect(isAllowedAttachmentType('image/svg+xml', 'a.svg')).toBe(false);
     expect(isAllowedAttachmentType('constructor', 'a.pdf')).toBe(false);
+  });
+  it('checks file signatures', () => {
+    const pdf = Buffer.from('%PDF-1.7 rest');
+    const exe = Buffer.from('MZ\x90\x00 not a pdf');
+    const webp = Buffer.concat([
+      Buffer.from('RIFF'),
+      Buffer.alloc(4),
+      Buffer.from('WEBP'),
+    ]);
+    expect(matchesSignature('application/pdf', pdf)).toBe(true);
+    expect(matchesSignature('application/pdf', exe)).toBe(false);
+    expect(matchesSignature('image/webp', webp)).toBe(true);
+    expect(matchesSignature('image/png', pdf)).toBe(false);
+    expect(matchesSignature('image/svg+xml', pdf)).toBe(false);
   });
 });

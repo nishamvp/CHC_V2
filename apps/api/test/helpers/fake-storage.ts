@@ -6,10 +6,24 @@ import {
 
 export class FakeStorageProvider extends StorageProvider {
   readonly objects = new Map<string, StoredObjectInfo>();
-
+  readonly bytes = new Map<string, Buffer>();
   // Tests call this to pretend the browser finished the upload
-  put(key: string, size: number, contentType?: string) {
+  put(key: string, size: number, contentType?: string, content?: Buffer) {
     this.objects.set(key, { size, contentType });
+    if (content) this.bytes.set(key, content);
+  }
+
+  readRange(key: string, start: number, end: number): Promise<Buffer> {
+    const content = this.bytes.get(key);
+    return Promise.resolve(
+      content ? content.subarray(start, end + 1) : Buffer.alloc(0),
+    );
+  }
+
+  delete(key: string): Promise<void> {
+    this.objects.delete(key);
+    this.bytes.delete(key);
+    return Promise.resolve();
   }
 
   presignUpload(args: {
@@ -30,10 +44,5 @@ export class FakeStorageProvider extends StorageProvider {
 
   head(key: string): Promise<StoredObjectInfo | null> {
     return Promise.resolve(this.objects.get(key) ?? null);
-  }
-
-  delete(key: string): Promise<void> {
-    this.objects.delete(key);
-    return Promise.resolve();
   }
 }

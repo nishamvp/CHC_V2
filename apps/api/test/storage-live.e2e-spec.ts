@@ -27,6 +27,7 @@ live('storage live (SeaweedFS)', () => {
 
     const info = await storage.head(key);
     expect(info?.size).toBe(body.length);
+    expect((await storage.readRange(key, 0, 4)).toString()).toBe('hello');
 
     const url = await storage.presignDownload({
       key,

@@ -13,7 +13,12 @@ import { PrismaService } from '../../database/prisma.service';
 import { CaslAbilityFactory } from '../../casl/casl-ability.factory';
 import { findRequestOrThrow } from '../requests/request.helper';
 import { StorageProvider } from '../storage/storage.provider';
-import { buildStorageKey, sanitizeFilename } from './attachment-utils';
+import {
+  buildStorageKey,
+  matchesSignature,
+  sanitizeFilename,
+  SIGNATURE_BYTES,
+} from './attachment-utils';
 
 export interface RequestUploadInput {
   filename: string;
@@ -115,5 +120,91 @@ export class AttachmentsService {
       select: { id: true },
     });
     return { attachmentId: attachment.id, upload };
+  }
+  async confirm(organizationId: string, userId: string, attachmentId: string) {
+    // Only the uploader can confirm; everyone else sees "not found"
+    const attachment = await this.prisma.attachment.findFirst({
+      where: { id: attachmentId, organizationId, uploadedById: userId },
+    });
+    if (!attachment) throw new NotFoundException('Attachment not found');
+
+    const request = await findRequestOrThrow(
+      organizationId,
+      attachment.requestId,
+      this.prisma,
+    );
+    await this.abilityFactory.assertCan(userId, 'view', 'Request', request);
+
+    if (attachment.status === 'CONFIRMED') return this.toResponse(attachment);
+
+    if (attachment.createdAt.getTime() < Date.now() - PENDING_WINDOW_MS) {
+      await this.discard(attachment);
+      throw new BadRequestException('Upload expired, request a new upload');
+    }
+
+    const info = await this.storage.head(attachment.storageKey);
+    if (!info) {
+      // Not uploaded yet: keep the row so the browser can still finish
+      throw new BadRequestException('File has not been uploaded');
+    }
+
+    const storedType = (info.contentType ?? '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    if (info.size !== attachment.size || storedType !== attachment.mime) {
+      await this.discard(attachment);
+      throw new BadRequestException(
+        'Uploaded file does not match what was declared',
+      );
+    }
+
+    const head = await this.storage.readRange(
+      attachment.storageKey,
+      0,
+      SIGNATURE_BYTES - 1,
+    );
+    if (!matchesSignature(attachment.mime, head)) {
+      await this.discard(attachment);
+      throw new BadRequestException('File content does not match its type');
+    }
+
+    await this.prisma.attachment.updateMany({
+      where: { id: attachment.id, status: 'PENDING' },
+      data: { status: 'CONFIRMED', confirmedAt: new Date() },
+    });
+    const confirmed = await this.prisma.attachment.findUniqueOrThrow({
+      where: { id: attachment.id },
+    });
+    return this.toResponse(confirmed);
+  }
+
+  private async discard(attachment: { id: string; storageKey: string }) {
+    await this.storage.delete(attachment.storageKey);
+    await this.prisma.attachment.deleteMany({
+      where: { id: attachment.id, status: 'PENDING' },
+    });
+  }
+
+  private toResponse(a: {
+    id: string;
+    requestId: string;
+    commentId: string | null;
+    filename: string;
+    mime: string;
+    size: number;
+    status: string;
+    confirmedAt: Date | null;
+  }) {
+    return {
+      id: a.id,
+      requestId: a.requestId,
+      commentId: a.commentId,
+      filename: a.filename,
+      mime: a.mime,
+      size: a.size,
+      status: a.status,
+      confirmedAt: a.confirmedAt,
+    };
   }
 }

@@ -25,4 +25,5 @@ export abstract class StorageProvider {
   abstract head(key: string): Promise<StoredObjectInfo | null>;
 
   abstract delete(key: string): Promise<void>;
+  abstract readRange(key: string, start: number, end: number): Promise<Buffer>;
 }

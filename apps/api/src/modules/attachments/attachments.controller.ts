@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -32,6 +33,16 @@ export class AttachmentsController {
       req.user.userId,
       requestId,
       body,
+    );
+  }
+  @UseGuards(JwtAuthGuard)
+  @Post('attachments/:id/confirm')
+  @HttpCode(200)
+  confirm(@Param('id', ParseUUIDPipe) id: string, @Req() req) {
+    return this.attachmentsService.confirm(
+      req.user.organizationId,
+      req.user.userId,
+      id,
     );
   }
 }

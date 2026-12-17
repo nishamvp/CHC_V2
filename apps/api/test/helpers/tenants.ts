@@ -76,7 +76,7 @@ export async function tokenFor(
   const token = res.body?.accessToken ?? res.body?.access_token;
   if (!token)
     throw new Error(
-      `No access token in login response: ${JSON.stringify(res.body)}`,
+      `No access token in login response (${res.status}): ${JSON.stringify(res.body)} ${res.text}`,
     );
   return token;
 }

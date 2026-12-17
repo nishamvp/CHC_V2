@@ -115,4 +115,15 @@ export class S3StorageProvider extends StorageProvider {
       new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
     );
   }
+  async readRange(key: string, start: number, end: number): Promise<Buffer> {
+    const res = await this.client.send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Range: `bytes=${start}-${end}`,
+      }),
+    );
+    if (!res.Body) return Buffer.alloc(0);
+    return Buffer.from(await res.Body.transformToByteArray());
+  }
 }
