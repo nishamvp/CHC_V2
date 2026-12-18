@@ -4,9 +4,13 @@ import { S3StorageProvider } from '../src/modules/storage/s3-storage.provider';
 const live = process.env.RUN_STORAGE_LIVE ? describe : describe.skip;
 
 live('storage live (SeaweedFS)', () => {
-  const storage = new S3StorageProvider();
+  let storage: S3StorageProvider;
   const key = `test/${randomUUID()}`;
   const body = Buffer.from('hello-chc');
+
+  beforeAll(() => {
+    storage = new S3StorageProvider();
+  });
 
   afterAll(async () => {
     await storage.delete(key);

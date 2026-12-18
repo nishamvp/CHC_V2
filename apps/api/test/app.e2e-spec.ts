@@ -3,6 +3,8 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
+import { StorageProvider } from '../src/modules/storage/storage.provider';
+import { FakeStorageProvider } from './helpers/fake-storage';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -10,7 +12,10 @@ describe('AppController (e2e)', () => {
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(StorageProvider)
+      .useValue(new FakeStorageProvider())
+      .compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
