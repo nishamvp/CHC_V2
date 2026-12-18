@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "chc-api",
+      "credentials": [
+        { "accessKey": "CHANGE_ME_ACCESS", "secretKey": "CHANGE_ME_SECRET_LONG_RANDOM" }
+      ],
+      "actions": ["Read", "Write", "List", "Tagging", "Admin"]
+    }
+  ]
+}

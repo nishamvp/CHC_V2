@@ -49,6 +49,11 @@ enum CommentVisibility {
   DEPT_ONLY
 }
 
+enum AttachmentStatus {
+  PENDING
+  CONFIRMED
+}
+
 model Organization {
   id                     String                  @id @default(uuid())
   name                   String
@@ -66,6 +71,7 @@ model Organization {
   requestNumberSequences RequestNumberSequence[]
   comments               Comment[]
   slug                   String                  @unique
+  attachments            Attachment[]
 
   @@map("organizations")
 }
@@ -91,6 +97,7 @@ model User {
   assignedRequests    Request[]              @relation("AssignedRequests")
   requestEvents       RequestEvent[]
   comments            Comment[]
+  attachments         Attachment[]
 
   @@unique([organizationId, username])
   @@unique([organizationId, email])
@@ -259,6 +266,7 @@ model Request {
   updatedAt       DateTime       @updatedAt
   events          RequestEvent[]
   comments        Comment[]
+  attachments     Attachment[]
 
   @@map("requests")
 }
@@ -300,6 +308,31 @@ model Comment {
   visibility     CommentVisibility @default(ALL)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
+  attachments    Attachment[]
 
   @@map("comments")
+}
+
+model Attachment {
+  id             String           @id @default(uuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  requestId      String
+  request        Request          @relation(fields: [requestId], references: [id])
+  commentId      String?
+  comment        Comment?         @relation(fields: [commentId], references: [id])
+  uploadedById   String
+  uploadedBy     User             @relation(fields: [uploadedById], references: [id])
+  storageKey     String           @unique
+  filename       String
+  mime           String
+  size           Int
+  status         AttachmentStatus @default(PENDING)
+  createdAt      DateTime         @default(now())
+  confirmedAt    DateTime?
+
+  @@index([organizationId, requestId])
+  @@index([commentId])
+  @@index([status, createdAt])
+  @@map("attachments")
 }
