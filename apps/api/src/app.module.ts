@@ -12,6 +12,7 @@ import { RequestsModule } from './modules/requests/requests.module';
 import { CommentsModule } from './modules/comments/comments.module';
 import { UsersModule } from './modules/users/users.module';
 import { RolesModule } from './modules/roles/roles.module';
+import { AttachmentsModule } from './modules/attachments/attachments.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { RolesModule } from './modules/roles/roles.module';
     CommentsModule,
     UsersModule,
     RolesModule,
+    AttachmentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
