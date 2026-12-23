@@ -7,6 +7,7 @@ import {
 export class FakeStorageProvider extends StorageProvider {
   readonly objects = new Map<string, StoredObjectInfo>();
   readonly bytes = new Map<string, Buffer>();
+  readonly failDeleteFor = new Set<string>();
   // Tests call this to pretend the browser finished the upload
   put(key: string, size: number, contentType?: string, content?: Buffer) {
     this.objects.set(key, { size, contentType });
@@ -21,6 +22,9 @@ export class FakeStorageProvider extends StorageProvider {
   }
 
   delete(key: string): Promise<void> {
+    if (this.failDeleteFor.has(key)) {
+      return Promise.reject(new Error('simulated delete failure'));
+    }
     this.objects.delete(key);
     this.bytes.delete(key);
     return Promise.resolve();
