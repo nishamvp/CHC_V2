@@ -18,6 +18,7 @@ import {
   matchesSignature,
   sanitizeFilename,
   SIGNATURE_BYTES,
+  PENDING_WINDOW_MS,
 } from './attachment-utils';
 
 export interface RequestUploadInput {
@@ -26,8 +27,6 @@ export interface RequestUploadInput {
   size: number;
   commentId?: string;
 }
-
-const PENDING_WINDOW_MS = 60 * 60 * 1000;
 
 @Injectable()
 export class AttachmentsService {

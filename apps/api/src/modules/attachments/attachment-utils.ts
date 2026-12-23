@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+export const PENDING_WINDOW_MS = 60 * 60 * 1000;
 // The server builds every key. Nothing from the client ever goes in it.
 export function buildStorageKey(
   organizationId: string,
