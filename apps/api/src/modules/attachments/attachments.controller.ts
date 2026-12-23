@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -40,6 +41,25 @@ export class AttachmentsController {
   @HttpCode(200)
   confirm(@Param('id', ParseUUIDPipe) id: string, @Req() req) {
     return this.attachmentsService.confirm(
+      req.user.organizationId,
+      req.user.userId,
+      id,
+    );
+  }
+  @UseGuards(JwtAuthGuard)
+  @Get('requests/:requestId/attachments')
+  list(@Param('requestId', ParseUUIDPipe) requestId: string, @Req() req) {
+    return this.attachmentsService.list(
+      req.user.organizationId,
+      req.user.userId,
+      requestId,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('attachments/:id/download')
+  download(@Param('id', ParseUUIDPipe) id: string, @Req() req) {
+    return this.attachmentsService.getDownload(
       req.user.organizationId,
       req.user.userId,
       id,

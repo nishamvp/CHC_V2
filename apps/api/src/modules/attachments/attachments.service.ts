@@ -207,4 +207,81 @@ export class AttachmentsService {
       confirmedAt: a.confirmedAt,
     };
   }
+  private async canSeeInternal(userId: string, request: object) {
+    return this.abilityFactory.can(
+      userId,
+      ['reply', 'review'],
+      'Request',
+      request,
+    );
+  }
+
+  async list(organizationId: string, userId: string, requestId: string) {
+    const request = await findRequestOrThrow(
+      organizationId,
+      requestId,
+      this.prisma,
+    );
+    await this.abilityFactory.assertCan(userId, 'view', 'Request', request);
+
+    const internal = await this.canSeeInternal(userId, request);
+    return this.prisma.attachment.findMany({
+      where: {
+        requestId,
+        organizationId,
+        status: 'CONFIRMED',
+        ...(internal
+          ? {}
+          : { OR: [{ commentId: null }, { comment: { visibility: 'ALL' } }] }),
+      },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        commentId: true,
+        filename: true,
+        mime: true,
+        size: true,
+        uploadedById: true,
+        confirmedAt: true,
+      },
+    });
+  }
+
+  async getDownload(
+    organizationId: string,
+    userId: string,
+    attachmentId: string,
+  ) {
+    const attachment = await this.prisma.attachment.findFirst({
+      where: { id: attachmentId, organizationId, status: 'CONFIRMED' },
+      include: { comment: { select: { visibility: true } } },
+    });
+    if (!attachment) throw new NotFoundException('Attachment not found');
+
+    const request = await findRequestOrThrow(
+      organizationId,
+      attachment.requestId,
+      this.prisma,
+    );
+    await this.abilityFactory.assertCan(userId, 'view', 'Request', request);
+
+    if (
+      attachment.comment?.visibility === 'DEPT_ONLY' &&
+      !(await this.canSeeInternal(userId, request))
+    ) {
+      throw new NotFoundException('Attachment not found');
+    }
+
+    const url = await this.storage.presignDownload({
+      key: attachment.storageKey,
+      filename: attachment.filename,
+      contentType: attachment.mime,
+    });
+    return {
+      url,
+      filename: attachment.filename,
+      mime: attachment.mime,
+      size: attachment.size,
+    };
+  }
 }
