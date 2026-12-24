@@ -14,10 +14,15 @@ import { UsersModule } from './modules/users/users.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { AttachmentsModule } from './modules/attachments/attachments.module';
 import { ScheduleModule } from '@nestjs/schedule';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { NotificationsApiModule } from './modules/notifications/notifications-api.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env', '../../.env'],
+    }),
     PrismaModule,
     AuthModule,
     HealthModule,
@@ -29,6 +34,8 @@ import { ScheduleModule } from '@nestjs/schedule';
     UsersModule,
     RolesModule,
     AttachmentsModule,
+    NotificationsModule,
+    NotificationsApiModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [AppController],

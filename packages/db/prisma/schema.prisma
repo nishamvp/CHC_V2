@@ -54,6 +54,13 @@ enum AttachmentStatus {
   CONFIRMED
 }
 
+enum NotificationType {
+  REQUEST_CREATED
+  REQUEST_ASSIGNED
+  STATUS_CHANGED
+  COMMENT_ADDED
+}
+
 model Organization {
   id                     String                  @id @default(uuid())
   name                   String
@@ -72,6 +79,8 @@ model Organization {
   comments               Comment[]
   slug                   String                  @unique
   attachments            Attachment[]
+  outboxEvents           OutboxEvent[]
+  notifications          Notification[]
 
   @@map("organizations")
 }
@@ -98,6 +107,7 @@ model User {
   requestEvents       RequestEvent[]
   comments            Comment[]
   attachments         Attachment[]
+  notifications       Notification[]
 
   @@unique([organizationId, username])
   @@unique([organizationId, email])
@@ -267,6 +277,8 @@ model Request {
   events          RequestEvent[]
   comments        Comment[]
   attachments     Attachment[]
+  outboxEvents    OutboxEvent[]
+  notifications   Notification[]
 
   @@map("requests")
 }
@@ -335,4 +347,45 @@ model Attachment {
   @@index([commentId])
   @@index([status, createdAt])
   @@map("attachments")
+}
+
+model OutboxEvent {
+  id             String           @id @default(uuid())
+  organizationId String
+  requestId      String
+  actorId        String // who did it, so they aren't notified
+  assigneeId     String? // assignee at the time of the event
+  commentId      String? // to apply DEPT_ONLY rules
+  type           NotificationType
+  attempts       Int              @default(0)
+  lastError      String?
+  availableAt    DateTime         @default(now()) // retry not before this
+  processedAt    DateTime?
+  createdAt      DateTime         @default(now())
+
+  organization  Organization   @relation(fields: [organizationId], references: [id])
+  request       Request        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  notifications Notification[]
+
+  @@index([processedAt, availableAt, createdAt])
+}
+
+model Notification {
+  id             String           @id @default(uuid())
+  organizationId String
+  userId         String
+  requestId      String
+  eventId        String
+  type           NotificationType
+  readAt         DateTime? // null = unread
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+  request      Request      @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  event        OutboxEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([organizationId, userId, createdAt, id])
+  @@index([organizationId, userId, readAt])
 }

@@ -11,6 +11,7 @@ import { Prisma, RequestStatus } from '@prisma/client';
 import { findRequestOrThrow } from './request.helper';
 import { CaslAbilityFactory } from 'src/casl/casl-ability.factory';
 import type { ListRequestsQueryDto as ListRequestsQuery } from '@repo/shared';
+import { addOutboxEvent } from '../notifications/outbox';
 
 const dubaiYear = () =>
   Number(
@@ -222,6 +223,13 @@ export class RequestsService {
         },
       });
 
+      await addOutboxEvent(tx, {
+        organizationId,
+        requestId: request.id,
+        actorId: createdById,
+        type: 'REQUEST_CREATED',
+      });
+
       return request;
     });
   }
@@ -268,9 +276,23 @@ export class RequestsService {
     }
 
     // The status condition inside applyTransition still protects against two people at once
-    return this.prisma.$transaction((tx) =>
-      this.applyTransition(tx, request, actorId, toStatus, note),
-    );
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await this.applyTransition(
+        tx,
+        request,
+        actorId,
+        toStatus,
+        note,
+      );
+      await addOutboxEvent(tx, {
+        organizationId,
+        requestId,
+        actorId,
+        assigneeId: updated.assignedStaffId,
+        type: 'STATUS_CHANGED',
+      });
+      return updated;
+    });
   }
   async assignStaff(
     organizationId: string,
@@ -306,16 +328,24 @@ export class RequestsService {
         );
       }
 
-      return this.applyTransition(
+      const updated = await this.applyTransition(
         tx,
         request,
         actorId,
         'IN_PROGRESS',
         'Assigned to staff',
-        {
-          assignedStaffId: staffId,
-        },
+        { assignedStaffId: staffId },
       );
+
+      await addOutboxEvent(tx, {
+        organizationId,
+        requestId,
+        actorId,
+        assigneeId: staffId,
+        type: 'REQUEST_ASSIGNED',
+      });
+
+      return updated;
     });
   }
   async reassignStaff(
@@ -395,6 +425,15 @@ export class RequestsService {
           toStatus: 'IN_PROGRESS',
           note: `Reassigned from ${nameOf(request.assignedStaffId)} to ${nameOf(staffId)}`,
         },
+      });
+
+      await addOutboxEvent(tx, {
+        // add this
+        organizationId,
+        requestId,
+        actorId,
+        assigneeId: staffId,
+        type: 'REQUEST_ASSIGNED',
       });
 
       return tx.request.findUniqueOrThrow({ where: { id: requestId } });
