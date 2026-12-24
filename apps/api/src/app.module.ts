@@ -15,6 +15,7 @@ import { RolesModule } from './modules/roles/roles.module';
 import { AttachmentsModule } from './modules/attachments/attachments.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { NotificationsApiModule } from './modules/notifications/notifications-api.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     RolesModule,
     AttachmentsModule,
     NotificationsModule,
+    NotificationsApiModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [AppController],

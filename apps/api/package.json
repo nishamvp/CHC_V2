@@ -20,6 +20,7 @@
     "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-e2e.json",
     "dev": "nest start --watch"
   },
+  "start:worker": "node dist/worker",
   "dependencies": {
     "@aws-sdk/client-s3": "3.1191.0",
     "@aws-sdk/s3-request-presigner": "3.1191.0",
