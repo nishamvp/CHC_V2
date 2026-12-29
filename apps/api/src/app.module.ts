@@ -16,12 +16,13 @@ import { AttachmentsModule } from './modules/attachments/attachments.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { NotificationsApiModule } from './modules/notifications/notifications-api.module';
+import { RealtimeModule } from './modules/realtime/realtime.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['.env', '../../.env'],
+      envFilePath: '.env',
     }),
     PrismaModule,
     AuthModule,
@@ -36,6 +37,7 @@ import { NotificationsApiModule } from './modules/notifications/notifications-ap
     AttachmentsModule,
     NotificationsModule,
     NotificationsApiModule,
+    RealtimeModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [AppController],
