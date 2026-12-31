@@ -17,12 +17,14 @@ import {
 } from './auth.constants';
 import { Prisma } from '@prisma/client';
 import { DUMMY_HASH, safeEqual, sha256 } from './auth.utils';
+import { RealtimePublisher } from '../realtime/realtime.publisher';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly realtime: RealtimePublisher,
   ) {}
 
   async validateUser(orgSlug: string, username: string, password: string) {
@@ -93,12 +95,12 @@ export class AuthService {
     const db: Prisma.TransactionClient = options.tx ?? this.prisma;
     const id = crypto.randomUUID();
     const secret = crypto.randomBytes(32).toString('hex');
-
+    const familyId = options.familyId ?? crypto.randomUUID();
     await db.refreshToken.create({
       data: {
         id,
         userId,
-        familyId: options.familyId ?? crypto.randomUUID(),
+        familyId,
         tokenHash: sha256(secret),
         expiresAt: new Date(
           Date.now() + REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
@@ -110,6 +112,7 @@ export class AuthService {
     const accessToken = this.jwtService.sign({
       sub: userId,
       orgId: organizationId,
+      sid: familyId,
     });
     return { userId, accessToken, refreshToken: `${id}.${secret}` };
   }
@@ -160,10 +163,10 @@ export class AuthService {
       if (stored.usedAt) {
         const secondsAgo = (Date.now() - stored.usedAt.getTime()) / 1000;
         if (secondsAgo > REUSE_GRACE_SECONDS) {
-          // Used earlier and shown again later: treat as stolen, end this device's chain
           await tx.refreshToken.deleteMany({
             where: { familyId: stored.familyId },
           });
+          return { ok: false as const, revoked: stored.familyId };
         }
         return { ok: false as const };
       }
@@ -192,7 +195,12 @@ export class AuthService {
       return { ok: true as const, tokens };
     });
 
-    if (!outcome.ok) throw invalid();
+    if (!outcome.ok) {
+      if ('revoked' in outcome && outcome.revoked) {
+        this.realtime.disconnectSession(outcome.revoked);
+      }
+      throw invalid();
+    }
     return outcome.tokens;
   }
 
@@ -208,6 +216,7 @@ export class AuthService {
     await this.prisma.refreshToken.deleteMany({
       where: { familyId: stored.familyId },
     });
+    this.realtime.disconnectSession(stored.familyId);
   }
 
   async changePassword(
@@ -250,7 +259,7 @@ export class AuthService {
       // End every session, so anyone holding an old refresh token is signed out
       this.prisma.refreshToken.deleteMany({ where: { userId } }),
     ]);
-
+    this.realtime.disconnectUser(userId);
     return { id: user.id, organizationId: user.organizationId };
   }
 }

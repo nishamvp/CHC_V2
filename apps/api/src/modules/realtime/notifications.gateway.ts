@@ -21,9 +21,10 @@ export class NotificationsGateway
       try {
         const token: unknown = socket.handshake.auth?.token;
         if (typeof token !== 'string') throw new Error('no token');
-        const { sub, exp } = await this.jwt.verifyAsync<{
+        const { sub, exp, sid } = await this.jwt.verifyAsync<{
           sub: string;
           exp: number;
+          sid?: string;
         }>(token);
         const user = await this.prisma.user.findUnique({
           where: { id: sub },
@@ -31,7 +32,7 @@ export class NotificationsGateway
         });
         if (!user?.isActive || user.mustChangePassword)
           throw new Error('not allowed');
-        socket.data = { userId: sub, exp };
+        socket.data = { userId: sub, exp, sid };
         next();
       } catch {
         next(new Error('Unauthorized'));
@@ -40,8 +41,13 @@ export class NotificationsGateway
   }
 
   handleConnection(socket: Socket) {
-    const { userId, exp } = socket.data as { userId: string; exp: number };
+    const { userId, exp, sid } = socket.data as {
+      userId: string;
+      exp: number;
+      sid?: string;
+    };
     void socket.join(`user:${userId}`);
+    if (sid) void socket.join(`session:${sid}`);
     const timer = setTimeout(
       () => socket.disconnect(true),
       exp * 1000 - Date.now(),

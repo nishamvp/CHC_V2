@@ -11,6 +11,7 @@ import {
   tokenFor,
 } from './helpers/tenants';
 import { createApp } from './helpers/app';
+import { AuthService } from '../src/modules/auth/auth.service';
 
 const SLUGS = ['rt-org', 'rt-org-b'];
 const ORIGIN = 'http://localhost:3000';
@@ -98,6 +99,36 @@ describe('Realtime (e2e)', () => {
     expect(got.other).toEqual([]);
   });
 
+  it('closes only the targeted session', async () => {
+    const sid = JSON.parse(
+      Buffer.from(tokens.rtalice.split('.')[1], 'base64url').toString(),
+    ).sid;
+    const first = await connect(tokens.rtalice);
+    const second = await connect(await tokenFor(app, 'rt-org', 'rtalice'));
+
+    publisher.disconnectSession(sid);
+    await wait(500);
+
+    expect(first.connected).toBe(false);
+    expect(second.connected).toBe(true);
+  });
+
+  it('logout closes only that device socket', async () => {
+    const auth = app.get(AuthService);
+    const user = await app.get(PrismaService).user.findFirstOrThrow({
+      where: { username: 'rtalice', organization: { slug: 'rt-org' } },
+    });
+    const deviceA = await auth.login(user);
+    const deviceB = await auth.login(user);
+    const socketA = await connect(deviceA.accessToken);
+    const socketB = await connect(deviceB.accessToken);
+
+    await auth.logout(deviceA.refreshToken);
+    await wait(500);
+
+    expect(socketA.connected).toBe(false);
+    expect(socketB.connected).toBe(true);
+  });
   it('rejects a deactivated user', async () => {
     await prisma.user.update({
       where: { id: idOf(tokens.rtbob) },

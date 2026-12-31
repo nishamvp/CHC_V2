@@ -29,4 +29,11 @@ export class RealtimePublisher implements OnModuleDestroy {
   async onModuleDestroy() {
     await this.redis.quit();
   }
+  disconnectUser(userId: string) {
+    this.emitter.in(`user:${userId}`).disconnectSockets();
+  }
+
+  disconnectSession(sessionId: string) {
+    this.emitter.in(`session:${sessionId}`).disconnectSockets();
+  }
 }
