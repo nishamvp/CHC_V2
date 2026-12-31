@@ -7,7 +7,9 @@ import { AppModule } from '../../src/app.module';
 import { StorageProvider } from '../../src/modules/storage/storage.provider';
 import { FakeStorageProvider } from './fake-storage';
 
-export async function createApp(): Promise<INestApplication> {
+export async function createApp(
+  configure?: (app: INestApplication) => void,
+): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   })
@@ -19,6 +21,7 @@ export async function createApp(): Promise<INestApplication> {
   const app = moduleRef.createNestApplication();
   app.use(cookieParser());
   app.useGlobalPipes(new ZodValidationPipe());
+  configure?.(app); // e.g. a WebSocket adapter, which must be set before init
   await app.init();
   return app;
 }

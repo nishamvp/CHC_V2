@@ -1,9 +1,6 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import cookieParser from 'cookie-parser';
 import { AddressInfo } from 'net';
 import { io, Socket } from 'socket.io-client';
-import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/database/prisma.service';
 import { RealtimePublisher } from '../src/modules/realtime/realtime.publisher';
 import { RedisIoAdapter } from '../src/modules/realtime/redis-io.adapter';
@@ -13,6 +10,7 @@ import {
   cleanupTenants,
   tokenFor,
 } from './helpers/tenants';
+import { createApp } from './helpers/app';
 
 const SLUGS = ['rt-org', 'rt-org-b'];
 const ORIGIN = 'http://localhost:3000';
@@ -42,16 +40,11 @@ describe('Realtime (e2e)', () => {
     });
 
   beforeAll(async () => {
-    const ref = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    app = await createApp((a) => a.useWebSocketAdapter(new RedisIoAdapter(a)));
     if (!process.env.DATABASE_URL?.includes('chc_v2_test')) {
       throw new Error('Refusing to run outside the test database');
     }
     process.env.WEB_ORIGIN = ORIGIN;
-    app = ref.createNestApplication();
-    app.use(cookieParser());
-    app.useWebSocketAdapter(new RedisIoAdapter(app));
     await app.listen(0, '127.0.0.1');
     url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
 
