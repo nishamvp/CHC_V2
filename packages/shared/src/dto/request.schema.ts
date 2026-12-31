@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createCustomerSchema } from "./customer.schema";
 
 export const requestChannelSchema = z.enum([
   "WALKIN",
@@ -15,6 +16,10 @@ export const createRequestSchema = z.object({
   notes: z.string().min(1),
   channel: requestChannelSchema,
   expiryDate: z.string().datetime().optional(),
+});
+export const createRequestWithCustomerSchema = z.object({
+  customer: createCustomerSchema,
+  request: createRequestSchema.omit({ customerId: true }),
 });
 export const requestStatusSchema = z.enum([
   "NEW",
@@ -44,6 +49,9 @@ export const listRequestsQuerySchema = z.object({
   cursor: z.string().uuid().optional(),
 });
 export type CreateRequestDto = z.infer<typeof createRequestSchema>;
+export type CreateRequestWithCustomerDto = z.infer<
+  typeof createRequestWithCustomerSchema
+>;
 export type TransitionDto = z.infer<typeof transitionSchema>;
 export type AssignStaffDto = z.infer<typeof assignStaffSchema>;
 export type ListRequestsQueryDto = z.infer<typeof listRequestsQuerySchema>;

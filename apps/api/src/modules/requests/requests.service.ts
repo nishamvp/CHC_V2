@@ -10,8 +10,12 @@ import { ALLOWED_TRANSITIONS, TRANSITION_RULES } from './request-workflow';
 import { Prisma, RequestStatus } from '@prisma/client';
 import { findRequestOrThrow } from './request.helper';
 import { CaslAbilityFactory } from 'src/casl/casl-ability.factory';
-import type { ListRequestsQueryDto as ListRequestsQuery } from '@repo/shared';
+import type {
+  CreateRequestWithCustomerDto,
+  ListRequestsQueryDto as ListRequestsQuery,
+} from '@repo/shared';
 import { addOutboxEvent } from '../notifications/outbox';
+import { CustomersService } from '../customers/customers.service';
 
 const dubaiYear = () =>
   Number(
@@ -39,6 +43,7 @@ export class RequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly abilityFactory: CaslAbilityFactory,
+    private readonly customers: CustomersService,
   ) {}
   async list(organizationId: string, userId: string, query: ListRequestsQuery) {
     const scope = await this.abilityFactory.getScope(userId, 'request.view');
@@ -145,94 +150,123 @@ export class RequestsService {
     await this.abilityFactory.assertCan(createdById, 'create', 'Request', {
       departmentId: data.departmentId,
     });
+    return this.prisma.$transaction((tx) =>
+      this.createInTx(tx, organizationId, createdById, data),
+    );
+  }
+  async createWithCustomer(
+    organizationId: string,
+    createdById: string,
+    data: CreateRequestWithCustomerDto,
+  ) {
+    await this.abilityFactory.assertCan(createdById, 'create', 'Request', {
+      departmentId: data.request.departmentId,
+    });
     return this.prisma.$transaction(async (tx) => {
-      // Confirm submitted records belong to this organization.
-      const customer = await tx.customer.findFirst({
-        where: { id: data.customerId, organizationId },
-      });
-
-      if (!customer) {
-        throw new NotFoundException('Customer not found');
-      }
-
-      const department = await tx.department.findFirst({
-        where: { id: data.departmentId, organizationId },
-      });
-
-      if (!department) {
-        throw new NotFoundException('Department not found');
-      }
-
-      if (data.subDepartmentId) {
-        const subDepartment = await tx.subDepartment.findFirst({
-          where: {
-            id: data.subDepartmentId,
-            departmentId: data.departmentId,
-            organizationId,
-          },
-        });
-
-        if (!subDepartment) {
-          throw new NotFoundException(
-            'Subdepartment does not belong to the selected department',
-          );
-        }
-      }
-
-      const year = dubaiYear();
-
-      // Create this organization's sequence row for the year if it does not exist.
-      await tx.$executeRaw`
-        INSERT INTO request_number_sequences
-          ("organizationId", "year", "lastNumber", "updatedAt")
-        VALUES
-          (${organizationId}, ${year}, 0, NOW())
-        ON CONFLICT ("organizationId", "year") DO NOTHING
-      `;
-
-      // Atomic database increment: safe even when two users create requests together.
-      const sequenceRows = await tx.$queryRaw<{ lastNumber: number }[]>`
-        UPDATE request_number_sequences
-        SET "lastNumber" = "lastNumber" + 1,
-            "updatedAt" = NOW()
-        WHERE "organizationId" = ${organizationId}
-          AND "year" = ${year}
-        RETURNING "lastNumber"
-      `;
-
-      const nextNumber = sequenceRows[0].lastNumber;
-      const requestNo = `CHC-${year}-${nextNumber.toString().padStart(5, '0')}`;
-
-      const request = await tx.request.create({
-        data: {
-          ...data,
-          organizationId,
-          createdById,
-          requestNo,
-          status: 'NEW',
-        },
-      });
-
-      await tx.requestEvent.create({
-        data: {
-          requestId: request.id,
-          actorId: createdById,
-          fromStatus: null,
-          toStatus: 'NEW',
-          note: 'Request created',
-        },
-      });
-
-      await addOutboxEvent(tx, {
+      const customer = await this.customers.createInTx(
+        tx,
         organizationId,
-        requestId: request.id,
-        actorId: createdById,
-        type: 'REQUEST_CREATED',
+        data.customer,
+      );
+      const request = await this.createInTx(tx, organizationId, createdById, {
+        ...data.request,
+        customerId: customer.id,
       });
-
-      return request;
+      return { customer, request };
     });
   }
+  
+  // Callers must check the create permission before calling this
+  private async createInTx(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    createdById: string,
+    data: CreateRequestDto,
+  ) {
+    // Confirm submitted records belong to this organization.
+    const customer = await tx.customer.findFirst({
+      where: { id: data.customerId, organizationId },
+    });
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    const department = await tx.department.findFirst({
+      where: { id: data.departmentId, organizationId },
+    });
+    if (!department) {
+      throw new NotFoundException('Department not found');
+    }
+
+    if (data.subDepartmentId) {
+      const subDepartment = await tx.subDepartment.findFirst({
+        where: {
+          id: data.subDepartmentId,
+          departmentId: data.departmentId,
+          organizationId,
+        },
+      });
+      if (!subDepartment) {
+        throw new NotFoundException(
+          'Subdepartment does not belong to the selected department',
+        );
+      }
+    }
+
+    const year = dubaiYear();
+
+    // Create this organization's sequence row for the year if it does not exist.
+    await tx.$executeRaw`
+      INSERT INTO request_number_sequences
+        ("organizationId", "year", "lastNumber", "updatedAt")
+      VALUES
+        (${organizationId}, ${year}, 0, NOW())
+      ON CONFLICT ("organizationId", "year") DO NOTHING
+    `;
+
+    // Atomic database increment: safe even when two users create requests together.
+    const sequenceRows = await tx.$queryRaw<{ lastNumber: number }[]>`
+      UPDATE request_number_sequences
+      SET "lastNumber" = "lastNumber" + 1,
+          "updatedAt" = NOW()
+      WHERE "organizationId" = ${organizationId}
+        AND "year" = ${year}
+      RETURNING "lastNumber"
+    `;
+
+    const nextNumber = sequenceRows[0].lastNumber;
+    const requestNo = `CHC-${year}-${nextNumber.toString().padStart(5, '0')}`;
+
+    const request = await tx.request.create({
+      data: {
+        ...data,
+        organizationId,
+        createdById,
+        requestNo,
+        status: 'NEW',
+      },
+    });
+
+    await tx.requestEvent.create({
+      data: {
+        requestId: request.id,
+        actorId: createdById,
+        fromStatus: null,
+        toStatus: 'NEW',
+        note: 'Request created',
+      },
+    });
+
+    await addOutboxEvent(tx, {
+      organizationId,
+      requestId: request.id,
+      actorId: createdById,
+      type: 'REQUEST_CREATED',
+    });
+
+    return request;
+  }
+
   async transition(
     organizationId: string,
     requestId: string,

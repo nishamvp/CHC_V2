@@ -8,11 +8,20 @@ import { Prisma } from '@prisma/client';
 export class CustomersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(organizationId: string, data: CreateCustomerDto) {
-    const normalizedPhone = normalizePhoneE164(data.phone);
+  create(organizationId: string, data: CreateCustomerDto) {
+    return this.createInTx(this.prisma, organizationId, data);
+  }
+
+  // Pass a transaction client to save the customer together with other records
+  async createInTx(
+    db: Prisma.TransactionClient,
+    organizationId: string,
+    data: CreateCustomerDto,
+  ) {
+    const phone = normalizePhoneE164(data.phone);
     try {
-      return await this.prisma.customer.create({
-        data: { ...data, phone: normalizedPhone, organizationId },
+      return await db.customer.create({
+        data: { ...data, phone, organizationId },
       });
     } catch (err) {
       if (
