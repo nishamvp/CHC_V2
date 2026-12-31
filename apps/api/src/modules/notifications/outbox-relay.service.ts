@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimePublisher } from '../realtime/realtime.publisher';
 import { RecipientsService } from './recipients.service';
 
 const BATCH = 50;
@@ -12,6 +13,7 @@ export class OutboxRelayService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly recipients: RecipientsService,
+    private readonly publisher: RealtimePublisher,
   ) {}
 
   async run() {
@@ -23,8 +25,15 @@ export class OutboxRelayService {
   // One transaction per event, so one bad event doesn't block the others
   private async processOne(): Promise<boolean> {
     let eventId: string | undefined;
+    let created: {
+      id: string;
+      userId: string;
+      requestId: string;
+      type: string;
+    }[] = [];
+
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const processed = await this.prisma.$transaction(async (tx) => {
         const rows = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM "OutboxEvent"
           WHERE "processedAt" IS NULL
@@ -41,7 +50,7 @@ export class OutboxRelayService {
         });
         const userIds = await this.recipients.resolve(event);
 
-        await tx.notification.createMany({
+        created = await tx.notification.createManyAndReturn({
           data: userIds.map((userId) => ({
             organizationId: event.organizationId,
             userId,
@@ -50,6 +59,13 @@ export class OutboxRelayService {
             type: event.type,
           })),
           skipDuplicates: true,
+          select: { id: true, userId: true, requestId: true, type: true },
+        });
+        await tx.emailDelivery.createMany({
+          data: created.map(({ id }) => ({
+            organizationId: event.organizationId,
+            notificationId: id,
+          })),
         });
         await tx.outboxEvent.update({
           where: { id: event.id },
@@ -57,6 +73,12 @@ export class OutboxRelayService {
         });
         return true;
       });
+
+      // Only after the commit, so clients never see a rolled-back notification
+      for (const { userId, ...payload } of created) {
+        this.publisher.publish(userId, payload);
+      }
+      return processed;
     } catch (error) {
       if (!eventId) throw error;
       this.logger.error(`Outbox event ${eventId} failed`, error);

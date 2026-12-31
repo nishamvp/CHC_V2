@@ -10,6 +10,7 @@ import {
   cleanupTenants,
   tokenFor,
 } from './helpers/tenants';
+import { RealtimePublisher } from '../src/modules/realtime/realtime.publisher';
 
 const SLUGS = ['nt-org', 'nt-org-b'];
 const OK = [200, 201];
@@ -87,7 +88,12 @@ describe('Notification endpoints (e2e)', () => {
   });
 
   it('delivers a waiting event once, even if the relay runs again', async () => {
-    const relay = new OutboxRelayService(prisma, app.get(RecipientsService));
+    const publisher = { publish: jest.fn() };
+    const relay = new OutboxRelayService(
+      prisma,
+      app.get(RecipientsService),
+      publisher as unknown as RealtimePublisher,
+    );
     await relay.run();
     await relay.run();
 

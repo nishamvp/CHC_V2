@@ -6,6 +6,7 @@ import {
 } from '@nestjs/bullmq';
 import { Logger, OnModuleInit } from '@nestjs/common';
 import { Queue } from 'bullmq';
+import { EmailDispatcher } from './email-dispatcher.service';
 import { OutboxRelayService } from './outbox-relay.service';
 
 @Processor('notifications')
@@ -15,6 +16,7 @@ export class OutboxProcessor extends WorkerHost implements OnModuleInit {
   constructor(
     @InjectQueue('notifications') private readonly queue: Queue,
     private readonly relay: OutboxRelayService,
+    private readonly emails: EmailDispatcher,
   ) {
     super();
   }
@@ -29,6 +31,7 @@ export class OutboxProcessor extends WorkerHost implements OnModuleInit {
 
   async process() {
     await this.relay.run();
+    await this.emails.dispatch();
   }
 
   @OnWorkerEvent('error')

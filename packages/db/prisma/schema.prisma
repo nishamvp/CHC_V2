@@ -61,6 +61,12 @@ enum NotificationType {
   COMMENT_ADDED
 }
 
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 model Organization {
   id                     String                  @id @default(uuid())
   name                   String
@@ -380,12 +386,29 @@ model Notification {
   readAt         DateTime? // null = unread
   createdAt      DateTime         @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id])
-  user         User         @relation(fields: [userId], references: [id])
-  request      Request      @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  event        OutboxEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  organization  Organization   @relation(fields: [organizationId], references: [id])
+  user          User           @relation(fields: [userId], references: [id])
+  request       Request        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  event         OutboxEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  emailDelivery EmailDelivery?
 
   @@unique([eventId, userId])
   @@index([organizationId, userId, createdAt, id])
   @@index([organizationId, userId, readAt])
+}
+
+model EmailDelivery {
+  id             String       @id @default(uuid())
+  organizationId String
+  notificationId String       @unique
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  status         EmailStatus  @default(PENDING)
+  attempts       Int          @default(0)
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  queuedAt       DateTime?
+
+  @@index([status, queuedAt])
 }
