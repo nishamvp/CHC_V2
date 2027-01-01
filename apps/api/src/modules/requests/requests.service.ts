@@ -175,7 +175,7 @@ export class RequestsService {
       return { customer, request };
     });
   }
-  
+
   // Callers must check the create permission before calling this
   private async createInTx(
     tx: Prisma.TransactionClient,
@@ -309,15 +309,36 @@ export class RequestsService {
       );
     }
 
-    // The status condition inside applyTransition still protects against two people at once
     return this.prisma.$transaction(async (tx) => {
-      const updated = await this.applyTransition(
+      let updated = await this.applyTransition(
         tx,
         request,
         actorId,
         toStatus,
         note,
       );
+
+      // Rejected work goes straight back to the staff member who sent it
+      if (toStatus === 'REJECTED_BY_HOS' && updated.assignedStaffId) {
+        const stillMember = await tx.departmentMembership.findFirst({
+          where: {
+            userId: updated.assignedStaffId,
+            departmentId: updated.departmentId,
+            organizationId,
+            user: { isActive: true },
+          },
+        });
+        if (stillMember) {
+          updated = await this.applyTransition(
+            tx,
+            updated,
+            actorId,
+            'IN_PROGRESS',
+            'Returned to staff after rejection',
+          );
+        }
+      }
+
       await addOutboxEvent(tx, {
         organizationId,
         requestId,

@@ -5,7 +5,7 @@ import { Prisma } from '@prisma/client';
 export async function findRequestOrThrow(
   organizationId: string,
   requestId: string,
-  client: Prisma.TransactionClient = this.prisma,
+  client: Prisma.TransactionClient,
 ) {
   const request = await client.request.findFirst({
     where: { id: requestId, organizationId },
