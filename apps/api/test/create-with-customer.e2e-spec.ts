@@ -114,4 +114,19 @@ describe('Create request with new customer (e2e)', () => {
     expect(res.body.request.organizationId).toBe(orgId);
     expect(res.body.request.status).toBe('NEW');
   });
+  it('protects the customer endpoints', async () => {
+    const get = (who: string, url: string) =>
+      request(app.getHttpServer())
+        .get(url)
+        .set('Authorization', `Bearer ${tokens[who]}`);
+
+    await get('creator', '/customers').expect(403);
+    await get('creator', '/customers/search?phone=0501110001').expect(403);
+    await request(app.getHttpServer())
+      .post('/customers')
+      .set('Authorization', `Bearer ${tokens.creator}`)
+      .send({ phone: '+971501110009', name: 'X', createdVia: 'CALL' })
+      .expect(403);
+    await get('admin', '/customers').expect(200);
+  });
 });

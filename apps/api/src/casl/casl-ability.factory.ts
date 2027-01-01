@@ -22,7 +22,13 @@ type Actions =
   | 'close';
 
 type Subjects =
-  'Department' | 'DepartmentMembership' | 'Role' | 'User' | 'Request' | 'all';
+  | 'Department'
+  | 'DepartmentMembership'
+  | 'Role'
+  | 'User'
+  | 'Customer'
+  | 'Request'
+  | 'all';
 
 // "department.membership" -> "DepartmentMembership", "special_request" -> "SpecialRequest"
 const toSubject = (parts: string[]) =>
