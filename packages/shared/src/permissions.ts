@@ -3,6 +3,8 @@ export const APP_PERMISSIONS = {
   DEPARTMENT_MEMBERSHIP_MANAGE: "department.membership.manage",
   USER_MANAGE: "user.manage",
   ROLE_MANAGE: "role.manage",
+  CUSTOMER_CREATE: "customer.create",
+  CUSTOMER_VIEW: "customer.view",
   REQUEST_CREATE: "request.create",
   REQUEST_REOPEN: "request.reopen",
   REQUEST_ASSIGN: "request.assign",

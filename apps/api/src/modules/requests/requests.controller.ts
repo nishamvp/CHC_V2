@@ -14,6 +14,7 @@ import {
   transitionSchema,
   assignStaffSchema,
   listRequestsQuerySchema,
+  createRequestWithCustomerSchema,
 } from '@repo/shared';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PoliciesGuard } from '../../casl/policies.guard';
@@ -25,6 +26,9 @@ class CreateRequestDto extends createZodDto(createRequestSchema) {}
 class TransitionDto extends createZodDto(transitionSchema) {}
 class AssignStaffDto extends createZodDto(assignStaffSchema) {}
 class ListRequestsQueryDto extends createZodDto(listRequestsQuerySchema) {}
+class CreateWithCustomerDto extends createZodDto(
+  createRequestWithCustomerSchema,
+) {}
 @ApiBearerAuth()
 @Controller('requests')
 export class RequestsController {
@@ -105,6 +109,17 @@ export class RequestsController {
       req.user.organizationId,
       req.user.userId,
       id,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, PoliciesGuard)
+  @CheckPolicies((ability) => ability.can('create', 'Request'))
+  @Post('with-customer')
+  createWithCustomer(@Body() body: CreateWithCustomerDto, @Req() req) {
+    return this.requestsService.createWithCustomer(
+      req.user.organizationId,
+      req.user.userId,
+      body,
     );
   }
 }
